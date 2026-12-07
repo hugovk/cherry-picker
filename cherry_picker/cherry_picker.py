@@ -15,6 +15,7 @@ import webbrowser
 
 import stamina
 import urllib3
+from termcolor import bold, cyan, dark_grey, green, red, underline, yellow
 
 from . import __version__
 
@@ -136,7 +137,7 @@ class CherryPicker:
         """
 
         if dry_run:
-            print("Dry run requested, listing expected command sequence")
+            print(yellow("Dry run requested, listing expected command sequence"))
 
         self.pr_remote = (
             pr_remote or get_git_config_val("remote.pushDefault") or "origin"
@@ -226,7 +227,7 @@ class CherryPicker:
     def fetch_upstream(self):
         """git fetch <upstream>"""
         set_state(WORKFLOW_STATES.FETCHING_UPSTREAM)
-        print(f"Fetching from Git remote {self.upstream}...")
+        print(cyan(f"Fetching from Git remote {bold(self.upstream)}..."))
         cmd = ["git", "fetch", self.upstream, "--no-tags"]
         self.run_cmd(cmd)
         set_state(WORKFLOW_STATES.FETCHED_UPSTREAM)
@@ -234,7 +235,7 @@ class CherryPicker:
     def run_cmd(self, cmd, required_real_result=False):
         assert not isinstance(cmd, str)
         if not required_real_result and self.dry_run:
-            print(f"  dry-run: {' '.join(cmd)}")
+            print(dark_grey(f"  dry-run: {' '.join(cmd)}"))
             return
         try:
             output = subprocess.check_output(cmd, stderr=subprocess.STDOUT)
@@ -260,7 +261,7 @@ class CherryPicker:
         try:
             self.run_cmd(cmd)
         except subprocess.CalledProcessError as err:
-            print(f"Error checking out the branch {checked_out_branch!r}.")
+            print(red(f"Error checking out the branch {checked_out_branch!r}."))
             print(_decode(err.output))
             raise BranchCheckoutException(checked_out_branch)
         if create_branch:
@@ -275,7 +276,7 @@ class CherryPicker:
         try:
             message = self.run_cmd(cmd, required_real_result=True).strip()
         except subprocess.CalledProcessError as err:
-            print(f"Error getting commit message for {commit_sha}")
+            print(red(f"Error getting commit message for {commit_sha}"))
             print(_decode(err.output))
             raise CherryPickException(f"Error getting commit message for {commit_sha}")
         if self.config["fix_commit_msg"]:
@@ -323,23 +324,24 @@ class CherryPicker:
         try:
             print(self.run_cmd(cmd))
         except subprocess.CalledProcessError as err:
-            print(f"Error cherry-pick {self.commit_sha1}.")
+            print(red(f"Error cherry-pick {self.commit_sha1}."))
             print(_decode(err.output))
             raise CherryPickException(f"Error cherry-pick {self.commit_sha1}.")
 
     def get_exit_message(self, branch):
+        status = bold("cherry_picker --status")
         return f"""
-Failed to cherry-pick {self.commit_sha1} into {branch} ☹
+{red(f"Failed to cherry-pick {self.commit_sha1} into {branch} ☹")}
 ... Stopping here.
 
 To continue and resolve the conflict:
-    $ cherry_picker --status  # to find out which files need attention
-    # Fix the conflict
-    $ cherry_picker --status  # should now say 'all conflict fixed'
-    $ cherry_picker --continue
+    $ {status}  {dark_grey("# to find out which files need attention")}
+    {dark_grey("# Fix the conflict")}
+    $ {status}  {dark_grey("# should now say 'all conflict fixed'")}
+    $ {bold("cherry_picker --continue")}
 
 To abort the cherry-pick and cleanup:
-    $ cherry_picker --abort
+    $ {bold("cherry_picker --abort")}
 """
 
     def get_updated_commit_message(self, cherry_pick_branch):
@@ -394,26 +396,30 @@ To abort the cherry-pick and cleanup:
 
         updated_commit_message = self.get_updated_commit_message(cherry_pick_branch)
         if self.dry_run:
-            print(f"  dry-run: git commit --amend -m '{updated_commit_message}'")
+            print(
+                dark_grey(
+                    f"  dry-run: git commit --amend -m '{updated_commit_message}'"
+                )
+            )
         else:
             cmd = ["git", "commit", "--amend", "-m", updated_commit_message]
             try:
                 self.run_cmd(cmd)
             except subprocess.CalledProcessError as cpe:
-                print("Failed to amend the commit message ☹")
+                print(red("Failed to amend the commit message ☹"))
                 print(_decode(cpe.output))
         return updated_commit_message
 
     def pause_after_committing(self, cherry_pick_branch):
         print(f"""
-Finished cherry-pick {self.commit_sha1} into {cherry_pick_branch} 😀
+{green(f"Finished cherry-pick {self.commit_sha1} into {cherry_pick_branch} 😀")}
 --no-push option used.
 ... Stopping here.
 To continue and push the changes:
-$ cherry_picker --continue
+$ {bold("cherry_picker --continue")}
 
 To abort the cherry-pick and cleanup:
-$ cherry_picker --abort
+$ {bold("cherry_picker --abort")}
 """)
         self.set_paused_state()
 
@@ -428,12 +434,12 @@ $ cherry_picker --abort
         cmd.append(self.pr_remote)
         if not self.is_mirror():
             cmd.append(f"{head_branch}:{head_branch}")
-        print(f"Pushing to Git remote {self.pr_remote}...")
+        print(cyan(f"Pushing to Git remote {bold(self.pr_remote)}..."))
         try:
             self.run_cmd(cmd)
             set_state(WORKFLOW_STATES.PUSHED_TO_REMOTE)
         except subprocess.CalledProcessError as cpe:
-            print(f"Failed to push to {self.pr_remote} ☹")
+            print(red(f"Failed to push to {self.pr_remote} ☹"))
             print(_decode(cpe.output))
             set_state(WORKFLOW_STATES.PUSHING_TO_REMOTE_FAILED)
         else:
@@ -494,7 +500,7 @@ $ cherry_picker --abort
                     f"Unexpected response ({sc}) when creating PR on GitHub: {txt}"
                 )
         response_data = response.json()
-        print(f"Backport PR created at {response_data['html_url']}")
+        print(green(f"Backport PR created at {underline(response_data['html_url'])}"))
         self.pr_number = response_data["number"]
 
     def open_pr(self, url):
@@ -502,10 +508,10 @@ $ cherry_picker --abort
         open url in the web browser
         """
         if self.dry_run:
-            print(f"  dry-run: Create new PR: {url}")
+            print(dark_grey(f"  dry-run: Create new PR: {url}"))
         else:
-            print("Backport PR URL:")
-            print(url)
+            print(green("Backport PR URL:"))
+            print(underline(url))
             webbrowser.open_new_tab(url)
 
     def delete_branch(self, branch):
@@ -521,16 +527,16 @@ $ cherry_picker --abort
         try:
             self.checkout_previous_branch()
         except BranchCheckoutException:
-            print(f"branch {branch} NOT deleted.")
+            print(yellow(f"branch {branch} NOT deleted."))
             set_state(WORKFLOW_STATES.REMOVING_BACKPORT_BRANCH_FAILED)
             return
         try:
             self.delete_branch(branch)
         except subprocess.CalledProcessError:
-            print(f"branch {branch} NOT deleted.")
+            print(yellow(f"branch {branch} NOT deleted."))
             set_state(WORKFLOW_STATES.REMOVING_BACKPORT_BRANCH_FAILED)
         else:
-            print(f"branch {branch} has been deleted.")
+            print(green(f"branch {branch} has been deleted."))
             set_state(WORKFLOW_STATES.REMOVED_BACKPORT_BRANCH)
 
     def unset_upstream(self, branch):
@@ -550,7 +556,12 @@ $ cherry_picker --abort
         set_state(WORKFLOW_STATES.BACKPORT_LOOPING)
         for maint_branch in self.sorted_branches:
             set_state(WORKFLOW_STATES.BACKPORT_LOOP_START)
-            print(f"Now backporting '{self.commit_sha1}' into '{maint_branch}'")
+            print(
+                cyan(
+                    f"Now backporting '{bold(self.commit_sha1)}' "
+                    f"into '{bold(maint_branch)}'"
+                )
+            )
 
             cherry_pick_branch = self.get_cherry_pick_branch(maint_branch)
             try:
@@ -654,7 +665,10 @@ $ cherry_picker --abort
                 commit_message = self.get_updated_commit_message(cherry_pick_branch)
                 if self.dry_run:
                     print(
-                        f"  dry-run: git commit -a -m '{commit_message}' --allow-empty"
+                        dark_grey(
+                            f"  dry-run: git commit -a -m '{commit_message}' "
+                            "--allow-empty"
+                        )
                     )
                 else:
                     cmd = [
@@ -673,7 +687,7 @@ $ cherry_picker --abort
                 if not self.is_mirror():
                     self.cleanup_branch(cherry_pick_branch)
 
-                print("\nBackport PR:\n")
+                print(bold("\nBackport PR:\n"))
                 print(commit_message)
                 set_state(WORKFLOW_STATES.BACKPORTING_CONTINUATION_SUCCEED)
             else:
@@ -682,8 +696,10 @@ $ cherry_picker --abort
 
         else:
             print(
-                f"Current branch ({cherry_pick_branch}) is not a backport branch. "
-                "Will not continue. 😛"
+                yellow(
+                    f"Current branch ({cherry_pick_branch}) is not a backport branch. "
+                    "Will not continue. 😛"
+                )
             )
             set_state(WORKFLOW_STATES.CONTINUATION_FAILED)
 
@@ -833,7 +849,7 @@ def cherry_pick_cli(argv=None):
     try:
         chosen_config_path, config = load_config(args.config_path)
     except ValueError as exc:
-        print("You're not inside a Git tree right now! 🙅", file=sys.stderr)
+        print(red("You're not inside a Git tree right now! 🙅"), file=sys.stderr)
         print(exc, file=sys.stderr)
         sys.exit(-1)
     try:
@@ -849,7 +865,7 @@ def cherry_pick_cli(argv=None):
             chosen_config_path=chosen_config_path,
         )
     except InvalidRepoException as ire:
-        print(ire.args[0], file=sys.stderr)
+        print(red(ire.args[0]), file=sys.stderr)
         sys.exit(-1)
     except ValueError as exc:
         parser.error(str(exc))

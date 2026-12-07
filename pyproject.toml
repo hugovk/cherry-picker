@@ -27,6 +27,7 @@ classifiers = [
 dynamic = [ "version" ]
 dependencies = [
   "stamina",
+  "termcolor>=3.4",
   "urllib3>=2",
 ]
 optional-dependencies.dev = [
